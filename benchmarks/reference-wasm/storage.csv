@@ -1,0 +1,4 @@
+dataset_size,environment,generate_ms,copy_ms,indexed_copy_ms,heap_bytes,primary_key_bytes,spatial_index_bytes,spatial_build_ms,temporal_index_bytes,temporal_build_ms
+100000,PGlite PostgreSQL WASM on Apple Silicon,212.13,434.24,896.47,9568256,2260992,8306688,361.59,2252800,23.61
+1000000,PGlite PostgreSQL WASM on Apple Silicon,2110.43,4325.71,,93454336,22487040,81575936,4084.44,21528576,318.38
+5000000,PGlite PostgreSQL WASM on Apple Silicon,11197.96,22578.06,,465698816,112328704,400351232,23672.52,85073920,1895.34

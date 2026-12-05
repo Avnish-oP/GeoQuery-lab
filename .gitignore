@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+/benchmark-output/
+/geoquery-api
+/api/api
+.DS_Store

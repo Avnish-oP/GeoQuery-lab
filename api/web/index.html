@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GeoQuery Lab</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/reports.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <h1>GeoQuery Lab</h1>
+      <p>Compare PostGIS distance queries and inspect how PostgreSQL executes them.</p>
+    </header>
+
+    <form id="experiment" class="panel controls">
+      <div class="fields">
+        <label>Experiment
+          <select id="mode">
+            <option value="radius">Radius search</option>
+            <option value="nearest">Nearest neighbors</option>
+            <option value="spatiotemporal">Space and time</option>
+          </select>
+        </label>
+        <label id="strategy-field">Strategy
+          <select name="strategy" id="strategy">
+            <option value="A">A · ST_Distance</option>
+            <option value="B">B · ST_DWithin, unindexed</option>
+            <option value="C">C · ST_DWithin, GiST available</option>
+          </select>
+        </label>
+        <label>Longitude <input name="longitude" type="number" value="72.85" min="-180" max="180" step="any" required></label>
+        <label>Latitude <input name="latitude" type="number" value="18.95" min="-90" max="90" step="any" required></label>
+        <label id="k-field" hidden>Nearest positions
+          <select name="k"><option>10</option><option>100</option><option>1000</option></select>
+        </label>
+        <label id="radius-field">Radius (m) <input name="radius_meters" type="number" value="20000" min="0" step="any" required></label>
+        <label id="start-field" hidden>Start time (UTC) <input name="start_at" type="datetime-local" aria-describedby="spatiotemporal-note"></label>
+        <label id="radii-field" hidden>Radii (m, up to four) <input name="radii" value="500, 5000, 20000" required></label>
+      </div>
+      <div class="actions">
+        <button type="submit" id="run-one">Run strategy</button>
+        <button type="submit" id="run-all" value="all" class="secondary">Run A, B, C</button>
+        <button type="button" id="singapore" class="secondary">Use Singapore Strait</button>
+        <button type="button" id="ocean" class="secondary">Use South Pacific</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">Strategy C creates the GiST index and analyzes the table on its first run.</p>
+      <p id="nearest-note" class="note" hidden>Geography KNN ranks by spherical distance. Exact sorting and reranking use spheroidal distance. Reranking the closest 5 × K spherical candidates can miss globally nearest positions. KNN can return tied positions in a different order.</p>
+      <p id="spatiotemporal-note" class="note" hidden>Leave the start empty to begin at the first data hour. Each radius runs against the same 1-hour, 1-day, 7-day, and 30-day windows. The end of each window is exclusive.</p>
+    </form>
+
+    <section class="panel" aria-labelledby="report-heading">
+      <h2 id="report-heading">Session report</h2>
+      <p class="note" id="report-status" role="status">Run an experiment to add it to the report.</p>
+      <div class="actions">
+        <button type="button" class="secondary" id="report-html" disabled>Download report</button>
+        <button type="button" class="secondary" id="report-csv" disabled>Download CSV</button>
+        <button type="button" class="secondary" id="report-json" disabled>Download JSON with plans</button>
+      </div>
+    </section>
+
+    <section class="panel" id="workloads" aria-labelledby="workloads-heading" hidden>
+      <h2 id="workloads-heading">Space and time workloads</h2>
+      <p id="workload-context" class="note"></p>
+      <p class="note">Time-only and space-only counts show each predicate’s selectivity. Execution times exclude setup and previews. Configurations run in A, B, D, C order, so later runs may benefit from a warmer cache.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Window</th><th scope="col">Radius</th><th scope="col">Time only</th><th scope="col">Space only</th><th scope="col">Both</th><th scope="col">A · None</th><th scope="col">B · GiST</th><th scope="col">C · B-tree</th><th scope="col">D · Both</th></tr></thead>
+          <tbody id="workload-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="comparison-heading">
+      <h2 id="comparison-heading">Strategy comparison</h2>
+      <p class="note" id="comparison-note">Compare execution time, estimate accuracy, and block reads for the same search. An index can still touch many heap pages. Earlier runs can warm the cache.</p>
+      <p id="nearest-metrics" class="note" hidden>Query latency measures the API’s database round trip, including result fetching. Planning and execution times come from a separate EXPLAIN run. Overlap counts matching position IDs anywhere in the exact top K. Same rank counts matches in the same position.</p>
+      <p id="empty">Run a strategy to start the comparison.</p>
+      <div class="table-wrap" id="comparison" hidden>
+        <table>
+          <thead><tr><th scope="col">Strategy</th><th scope="col">Scan operations</th><th scope="col" data-nearest hidden>Query latency</th><th scope="col">Execution</th><th scope="col">Planning</th><th scope="col">Est. / actual rows</th><th scope="col">Shared hits</th><th scope="col">Shared reads</th><th scope="col" data-nearest hidden>Top-K overlap</th><th scope="col" data-nearest hidden>Same rank</th></tr></thead>
+          <tbody id="comparison-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="details" aria-labelledby="plan-heading" hidden>
+      <h2 id="plan-heading">Execution plan</h2>
+      <p id="details-context" class="note"></p>
+      <p class="note">Actual row counts and times are averages per loop. Shared hits reuse cached PostgreSQL blocks. Shared reads can be served by the OS cache. Parent buffer counts include their children.</p>
+      <div id="plan-tree"></div>
+
+      <details class="drawer">
+        <summary>SQL and parameters</summary>
+        <pre id="query"></pre>
+      </details>
+      <details class="drawer">
+        <summary>Raw PostgreSQL plan JSON</summary>
+        <pre id="raw-plan"></pre>
+      </details>
+      <details class="drawer">
+        <summary id="sample-heading">Matching row sample</summary>
+        <p id="sample-empty" hidden>No positions matched.</p>
+        <div class="table-wrap" id="sample-table" hidden>
+          <table><thead><tr><th scope="col" data-nearest hidden>Rank</th><th scope="col">Position ID</th><th scope="col">Vessel ID</th><th scope="col" data-nearest hidden>Distance (m)</th><th scope="col" data-nearest hidden>Exact rank</th><th scope="col" id="sample-recorded" hidden>Recorded at (UTC)</th></tr></thead><tbody id="sample-body"></tbody></table>
+        </div>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

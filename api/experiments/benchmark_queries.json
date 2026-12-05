@@ -1,0 +1,7 @@
+{
+  "radius": "SELECT id, vessel_id FROM vessel_positions WHERE ST_DWithin(position, $1::geography, $2::double precision)",
+  "spatiotemporal": "SELECT id, vessel_id, recorded_at FROM vessel_positions WHERE recorded_at >= $1::timestamptz AND recorded_at < $2::timestamptz AND ST_DWithin(position, $3::geography, $4::double precision)",
+  "nearest_exact": "SELECT id, vessel_id, ST_Distance(position, $1::geography) AS distance FROM vessel_positions ORDER BY distance, id LIMIT $2::bigint",
+  "nearest_knn": "SELECT id, vessel_id, position <-> $1::geography AS distance FROM vessel_positions ORDER BY distance LIMIT $2::bigint",
+  "nearest_reranked": "WITH candidates AS MATERIALIZED (SELECT id, vessel_id, position FROM vessel_positions ORDER BY position <-> $1::geography LIMIT (5 * $2::bigint)) SELECT id, vessel_id, ST_Distance(position, $1::geography) AS distance FROM candidates ORDER BY distance, id LIMIT $2::bigint"
+}

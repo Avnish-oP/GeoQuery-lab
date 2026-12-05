@@ -1,0 +1,6 @@
+query,dataset_size,without_index_p50_ms,with_index_p50_ms,index_type,speedup
+1 km radius,1000000,973.242,0.948,spatial,1026.63
+20 km radius,1000000,986.135,46.111,spatial,21.39
+200 km radius,1000000,964.122,93.376,spatial,10.33
+Nearest 10,1000000,1314.464,2.12,spatial,620.03
+"Space and time (24h, 20 km)",1000000,79.017,9.074,both,8.71
